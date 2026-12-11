@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 南理工 ecard.njust.edu.cn 仅开放 HTTP 80 端口，HTTPS 443 会超时 -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">ecard.njust.edu.cn</domain>
+    </domain-config>
+</network-security-config>
