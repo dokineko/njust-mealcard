@@ -6,6 +6,7 @@ import com.njust.warmcard.core.database.entity.MerchantRuleEntity
 import com.njust.warmcard.core.database.entity.MonthSyncEntity
 import com.njust.warmcard.core.database.entity.TransactionEntity
 import com.njust.warmcard.core.network.EcardApiService
+import com.njust.warmcard.core.network.dto.CardBalanceParser
 import com.njust.warmcard.domain.model.CardBalance
 import com.njust.warmcard.domain.model.TransactionItem
 import com.njust.warmcard.domain.usecase.MerchantClassifier
@@ -125,13 +126,14 @@ class WarmCardRepository(
     suspend fun fetchCardBalance(): Result<CardBalance> {
         return runCatching {
             val resp = api.queryCard()
-            val card = resp.data?.card?.firstOrNull()
+            val card = CardBalanceParser.parseBestCard(resp.data?.card.orEmpty())
                 ?: throw IllegalStateException(resp.msg ?: "未获取到校园卡信息")
             CardBalance(
-                balanceFen = card.dbBalance,
-                unsettleFen = card.unsettleAmount,
-                cardName = card.cardname.orEmpty(),
-                departmentName = card.departmentName.orEmpty()
+                balanceFen = card.dbBalanceFen,
+                unsettleFen = card.unsettleFen,
+                elecBalanceFen = card.elecBalanceFen,
+                cardName = card.cardName,
+                departmentName = card.departmentName
             )
         }
     }

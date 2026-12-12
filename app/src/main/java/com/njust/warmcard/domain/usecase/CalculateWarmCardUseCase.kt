@@ -1,5 +1,6 @@
 package com.njust.warmcard.domain.usecase
 
+import com.njust.warmcard.domain.model.DailySummary
 import com.njust.warmcard.domain.model.MealPeriod
 import com.njust.warmcard.domain.model.MerchantRank
 import com.njust.warmcard.domain.model.TransactionItem
@@ -41,10 +42,20 @@ class CalculateWarmCardUseCase {
         val periodCounts = MealPeriod.entries.associateWith { 0 }.toMutableMap()
         val periodSpend = MealPeriod.entries.associateWith { 0L }.toMutableMap()
         val dailySpend = mutableMapOf<Int, Long>()
+        val dailyNonCanteenSpend = mutableMapOf<Int, Long>()
+        val dailyCanteenCounts = mutableMapOf<Int, Int>()
+        val dailyMealSpend = mutableMapOf<Int, MutableMap<MealPeriod, Long>>()
+        val dailyMealCounts = mutableMapOf<Int, MutableMap<MealPeriod, Int>>()
         val merchantAgg = mutableMapOf<String, Pair<Int, Long>>()
 
         val canteenExpenses = mutableListOf<TransactionItem>()
         val refunds = mutableListOf<TransactionItem>()
+
+        fun mealSpendMapFor(day: Int): MutableMap<MealPeriod, Long> =
+            dailyMealSpend.getOrPut(day) { MealPeriod.entries.associateWith { 0L }.toMutableMap() }
+
+        fun mealCountMapFor(day: Int): MutableMap<MealPeriod, Int> =
+            dailyMealCounts.getOrPut(day) { MealPeriod.entries.associateWith { 0 }.toMutableMap() }
 
         for (tx in transactions) {
             when {
@@ -57,6 +68,11 @@ class CalculateWarmCardUseCase {
                         periodCounts[tx.mealPeriod] = (periodCounts[tx.mealPeriod] ?: 0) + 1
                         periodSpend[tx.mealPeriod] = (periodSpend[tx.mealPeriod] ?: 0L) + tx.tranamtFen
                         dailySpend[tx.dayOfMonth] = (dailySpend[tx.dayOfMonth] ?: 0L) + tx.tranamtFen
+                        dailyCanteenCounts[tx.dayOfMonth] = (dailyCanteenCounts[tx.dayOfMonth] ?: 0) + 1
+                        val dayMeals = mealSpendMapFor(tx.dayOfMonth)
+                        dayMeals[tx.mealPeriod] = (dayMeals[tx.mealPeriod] ?: 0L) + tx.tranamtFen
+                        val dayMealCnts = mealCountMapFor(tx.dayOfMonth)
+                        dayMealCnts[tx.mealPeriod] = (dayMealCnts[tx.mealPeriod] ?: 0) + 1
                         val prev = merchantAgg[tx.merchantName] ?: (0 to 0L)
                         merchantAgg[tx.merchantName] = (prev.first + 1) to (prev.second + tx.tranamtFen)
                         if (isCurrentMonth && tx.dayOfMonth == today.dayOfMonth) {
@@ -64,6 +80,7 @@ class CalculateWarmCardUseCase {
                         }
                     } else {
                         nonCanteenSpendFen += tx.tranamtFen
+                        dailyNonCanteenSpend[tx.dayOfMonth] = (dailyNonCanteenSpend[tx.dayOfMonth] ?: 0L) + tx.tranamtFen
                     }
                 }
                 tx.isRefund -> refunds += tx
@@ -75,6 +92,12 @@ class CalculateWarmCardUseCase {
         for (refund in refunds) {
             if (refund.isCanteen) {
                 canteenSpendFen = max(0L, canteenSpendFen - refund.tranamtFen)
+                dailySpend[refund.dayOfMonth] = max(0L, (dailySpend[refund.dayOfMonth] ?: 0L) - refund.tranamtFen)
+                val dayMeals = mealSpendMapFor(refund.dayOfMonth)
+                dayMeals[refund.mealPeriod] = max(0L, (dayMeals[refund.mealPeriod] ?: 0L) - refund.tranamtFen)
+                if (isCurrentMonth && refund.dayOfMonth == today.dayOfMonth) {
+                    todayMealSpend[refund.mealPeriod] = max(0L, (todayMealSpend[refund.mealPeriod] ?: 0L) - refund.tranamtFen)
+                }
                 val matchedFullExpense = canteenExpenses.any {
                     it.toAccount == refund.toAccount &&
                         it.dayOfMonth == refund.dayOfMonth &&
@@ -82,10 +105,27 @@ class CalculateWarmCardUseCase {
                 }
                 if (matchedFullExpense) {
                     refundedCanteenCount += 1
+                    dailyCanteenCounts[refund.dayOfMonth] = max(0, (dailyCanteenCounts[refund.dayOfMonth] ?: 0) - 1)
+                    val dayMealCnts = mealCountMapFor(refund.dayOfMonth)
+                    dayMealCnts[refund.mealPeriod] = max(0, (dayMealCnts[refund.mealPeriod] ?: 0) - 1)
                 }
             } else {
                 nonCanteenSpendFen = max(0L, nonCanteenSpendFen - refund.tranamtFen)
+                dailyNonCanteenSpend[refund.dayOfMonth] =
+                    max(0L, (dailyNonCanteenSpend[refund.dayOfMonth] ?: 0L) - refund.tranamtFen)
             }
+        }
+
+        val allDaysWithData = (dailySpend.keys + dailyNonCanteenSpend.keys + dailyMealSpend.keys).sorted()
+        val dailySummaries = allDaysWithData.associateWith { day ->
+            DailySummary(
+                dayOfMonth = day,
+                canteenSpendFen = dailySpend[day] ?: 0L,
+                nonCanteenSpendFen = dailyNonCanteenSpend[day] ?: 0L,
+                canteenCount = dailyCanteenCounts[day] ?: 0,
+                mealSpendFen = dailyMealSpend[day]?.toMap() ?: MealPeriod.entries.associateWith { 0L },
+                mealCounts = dailyMealCounts[day]?.toMap() ?: MealPeriod.entries.associateWith { 0 }
+            )
         }
 
         val effectiveRawCount = if (mergeMealsWithin20Min) {
@@ -109,6 +149,7 @@ class CalculateWarmCardUseCase {
             yearMonth = yearMonth,
             daysTotal = daysTotal,
             daysPassed = daysPassed,
+            isCurrentMonth = isCurrentMonth,
             isEarlyMonth = isEarlyMonth,
             targetCount = targetCount,
             targetSpendFen = targetSpendFen,
@@ -125,6 +166,7 @@ class CalculateWarmCardUseCase {
             periodCounts = periodCounts,
             periodSpendFen = periodSpend,
             dailyCanteenSpendFen = dailySpend,
+            dailySummaries = dailySummaries,
             topMerchants = topMerchants
         )
     }

@@ -19,6 +19,8 @@ class CalculateWarmCardUseCaseTest {
     fun `merchant classifier prioritizes user override over default keywords`() {
         assertEquals("明苑自选组", MerchantClassifier.cleanMerchantName("明苑自选组-微信支付缴费"))
         assertFalse(MerchantClassifier.isCanteenByDefault("教育超市-微信支付缴费"))
+        assertFalse(MerchantClassifier.isCanteenByDefault("电子账户消费"))
+        assertFalse(MerchantClassifier.isCanteenByDefault("宿舍购电"))
         assertTrue(MerchantClassifier.isCanteenByDefault("明苑自选组-微信支付缴费"))
 
         val overrideRule = MerchantRuleEntity(
@@ -65,8 +67,18 @@ class CalculateWarmCardUseCaseTest {
             transactions = emptyList(),
             today = LocalDate.of(2026, 12, 2)
         )
+        assertTrue(report.isCurrentMonth)
         assertTrue(report.isEarlyMonth)
         assertEquals(2, report.daysPassed)
+
+        val pastReport = useCase.execute(
+            yearMonth = YearMonth.of(2026, 11),
+            transactions = emptyList(),
+            today = LocalDate.of(2026, 12, 2)
+        )
+        assertFalse(pastReport.isCurrentMonth)
+        assertFalse(pastReport.isEarlyMonth)
+        assertEquals(30, pastReport.daysPassed)
     }
 
     @Test
@@ -94,6 +106,38 @@ class CalculateWarmCardUseCaseTest {
         assertEquals(2, merged.canteenCount)
         assertEquals(3, raw.canteenCount)
         assertEquals(2050L, merged.canteenSpendFen)
+    }
+
+    @Test
+    fun `dailySummaries tracks per-day meal spend, non-canteen spend, and refunds`() {
+        val items = listOf(
+            sampleTx("b1", 550, 10, MealPeriod.BREAKFAST, "4", 1001, isCanteen = true),
+            sampleTx("l1", 1200, 10, MealPeriod.LUNCH, "4", 1002, isCanteen = true),
+            sampleTx("d1", 1350, 10, MealPeriod.DINNER, "4", 1003, isCanteen = true),
+            sampleTx("n1", 400, 10, MealPeriod.SUPPER, "4", 2001, isCanteen = false),
+            sampleTx("b2", 600, 11, MealPeriod.BREAKFAST, "4", 1001, isCanteen = true),
+            sampleTx("r2", 600, 11, MealPeriod.BREAKFAST, "3", 1001, isCanteen = true)
+        )
+        val report = useCase.execute(
+            yearMonth = YearMonth.of(2026, 12),
+            transactions = items,
+            today = LocalDate.of(2026, 12, 11)
+        )
+
+        val day10 = report.dailySummaryOf(10)
+        assertEquals(3100L, day10.canteenSpendFen)
+        assertEquals(400L, day10.nonCanteenSpendFen)
+        assertEquals(3500L, day10.totalSpendFen)
+        assertEquals(3, day10.canteenCount)
+        assertEquals(550L, day10.mealSpendFen[MealPeriod.BREAKFAST])
+        assertEquals(1200L, day10.mealSpendFen[MealPeriod.LUNCH])
+        assertEquals(1350L, day10.mealSpendFen[MealPeriod.DINNER])
+        assertEquals(0L, day10.mealSpendFen[MealPeriod.SUPPER])
+
+        val day11 = report.dailySummaryOf(11)
+        assertEquals(0L, day11.canteenSpendFen)
+        assertEquals(0, day11.canteenCount)
+        assertEquals(0L, day11.mealSpendFen[MealPeriod.BREAKFAST])
     }
 
     private fun sampleTx(

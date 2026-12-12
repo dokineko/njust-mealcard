@@ -35,14 +35,29 @@ data class TransactionItem(
 data class CardBalance(
     val balanceFen: Long,
     val unsettleFen: Long,
+    val elecBalanceFen: Long = 0L,
     val cardName: String,
     val departmentName: String
-)
+) {
+    val totalBalanceFen: Long get() = balanceFen + unsettleFen + elecBalanceFen
+}
+
+data class DailySummary(
+    val dayOfMonth: Int,
+    val canteenSpendFen: Long = 0L,
+    val nonCanteenSpendFen: Long = 0L,
+    val canteenCount: Int = 0,
+    val mealSpendFen: Map<MealPeriod, Long> = MealPeriod.entries.associateWith { 0L },
+    val mealCounts: Map<MealPeriod, Int> = MealPeriod.entries.associateWith { 0 }
+) {
+    val totalSpendFen: Long get() = canteenSpendFen + nonCanteenSpendFen
+}
 
 data class WarmCardReport(
     val yearMonth: YearMonth,
     val daysTotal: Int,
     val daysPassed: Int,
+    val isCurrentMonth: Boolean = true,
     val isEarlyMonth: Boolean,
     val targetCount: Int,
     val targetSpendFen: Long,
@@ -59,8 +74,13 @@ data class WarmCardReport(
     val periodCounts: Map<MealPeriod, Int>,
     val periodSpendFen: Map<MealPeriod, Long>,
     val dailyCanteenSpendFen: Map<Int, Long>,
+    val dailySummaries: Map<Int, DailySummary> = emptyMap(),
     val topMerchants: List<MerchantRank>
-)
+) {
+    fun dailySummaryOf(day: Int): DailySummary {
+        return dailySummaries[day] ?: DailySummary(dayOfMonth = day)
+    }
+}
 
 data class MerchantRank(
     val merchantName: String,

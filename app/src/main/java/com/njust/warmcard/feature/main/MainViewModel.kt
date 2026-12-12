@@ -18,6 +18,7 @@ import com.njust.warmcard.domain.model.TransactionItem
 import com.njust.warmcard.domain.model.WarmCardReport
 import com.njust.warmcard.domain.usecase.CalculateWarmCardUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -78,6 +79,7 @@ class MainViewModel(
     private val cardBalance = MutableStateFlow<CardBalance?>(null)
     private val filter = MutableStateFlow(TransactionFilter.ALL)
     private val searchQuery = MutableStateFlow("")
+    private var syncJob: Job? = null
 
     private val _loginLoading = MutableStateFlow(false)
     val loginLoading: StateFlow<Boolean> = _loginLoading.asStateFlow()
@@ -181,36 +183,51 @@ class MainViewModel(
     }
 
     fun syncCurrentMonth(forceRefresh: Boolean = true) {
-        viewModelScope.launch {
+        syncJob?.cancel()
+        val ym = selectedMonth.value
+        syncJob = viewModelScope.launch {
             isSyncing.value = true
             syncError.value = null
-            val ym = selectedMonth.value
-            val txResult = repository.syncMonth(ym, forceRefresh = forceRefresh)
-            txResult.onFailure { e ->
-                syncError.value = e.message ?: "同步账单失败"
+            try {
+                val txResult = repository.syncMonth(ym, forceRefresh = forceRefresh)
+                txResult.onFailure { e ->
+                    syncError.value = e.message ?: "同步账单失败"
+                }
+                repository.fetchCardBalance().onSuccess { bal ->
+                    cardBalance.value = bal
+                }
+            } finally {
+                if (selectedMonth.value == ym) {
+                    isSyncing.value = false
+                }
             }
-            repository.fetchCardBalance().onSuccess { bal ->
-                cardBalance.value = bal
-            }
-            isSyncing.value = false
         }
     }
 
     fun syncRecent3Months() {
-        viewModelScope.launch {
+        syncJob?.cancel()
+        syncJob = viewModelScope.launch {
             isSyncing.value = true
             syncError.value = null
-            repository.syncRecentMonths(3).onFailure { e ->
-                syncError.value = e.message ?: "归档历史账单失败"
+            try {
+                repository.syncRecentMonths(3).onFailure { e ->
+                    syncError.value = e.message ?: "归档历史账单失败"
+                }
+            } finally {
+                isSyncing.value = false
             }
-            isSyncing.value = false
         }
     }
 
     fun changeMonth(deltaMonths: Long) {
-        val next = selectedMonth.value.plusMonths(deltaMonths)
-        if (next.isAfter(BeijingTime.currentYearMonth())) return
-        selectedMonth.value = next
+        selectMonth(selectedMonth.value.plusMonths(deltaMonths))
+    }
+
+    fun selectMonth(target: YearMonth) {
+        val current = BeijingTime.currentYearMonth()
+        val clamped = if (target.isAfter(current)) current else target
+        if (clamped == selectedMonth.value) return
+        selectedMonth.value = clamped
         syncCurrentMonth(forceRefresh = false)
     }
 

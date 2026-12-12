@@ -14,17 +14,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -40,19 +47,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.njust.warmcard.core.common.MoneyFormatter
+import com.njust.warmcard.domain.model.MealPeriod
 import com.njust.warmcard.domain.model.TransactionItem
 import com.njust.warmcard.feature.main.MainUiState
 import com.njust.warmcard.feature.main.TransactionFilter
+import com.njust.warmcard.ui.components.YearMonthPickerDialog
+import java.time.YearMonth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionsScreen(
     uiState: MainUiState,
+    onSelectMonth: (YearMonth) -> Unit,
     onFilterChange: (TransactionFilter) -> Unit,
     onSearchChange: (String) -> Unit,
     onToggleMerchantCanteen: (TransactionItem, Boolean) -> Unit
 ) {
     var selectedItem by remember { mutableStateOf<TransactionItem?>(null) }
+    var showMonthPicker by remember { mutableStateOf(false) }
+
+    if (showMonthPicker) {
+        YearMonthPickerDialog(
+            selectedMonth = uiState.selectedMonth,
+            onDismiss = { showMonthPicker = false },
+            onSelectMonth = onSelectMonth
+        )
+    }
 
     val filtered = remember(uiState.transactions, uiState.filter, uiState.searchQuery) {
         val q = uiState.searchQuery.trim().lowercase()
@@ -85,18 +105,51 @@ fun TransactionsScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = "账单流水", style = MaterialTheme.typography.titleLarge)
-            Text(
-                text = "点击任意条可改归类",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column {
+                Text(text = "账单流水", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "点击任意条可改归类",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Surface(
+                onClick = { showMonthPicker = true },
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${uiState.selectedMonth.year}年${uiState.selectedMonth.monthValue}月",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.ArrowDropDown,
+                        contentDescription = "切换月份",
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
 
         OutlinedTextField(
             value = uiState.searchQuery,
             onValueChange = onSearchChange,
             placeholder = { Text("搜索食堂窗口或商户...", style = MaterialTheme.typography.bodySmall) },
+            trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onSearchChange("") }) {
+                        Icon(Icons.Outlined.Close, contentDescription = "清空搜索")
+                    }
+                }
+            } else {
+                null
+            },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
@@ -133,15 +186,63 @@ fun TransactionsScreen(
             ) {
                 groupedByDay.forEach { (day, itemsInDay) ->
                     item(key = "header_$day") {
-                        Text(
-                            text = "${uiState.selectedMonth.monthValue}月${day}日",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 6.dp, start = 4.dp)
-                        )
+                        val daySummary = uiState.report?.dailySummaryOf(day)
+                        val mealBreakdownText = daySummary?.let { summary ->
+                            MealPeriod.entries.mapNotNull { period ->
+                                val fen = summary.mealSpendFen[period] ?: 0L
+                                if (fen > 0L) {
+                                    val shortLabel = period.label.first()
+                                    "$shortLabel ${MoneyFormatter.fenToCurrency(fen)}"
+                                } else {
+                                    null
+                                }
+                            }.joinToString(" · ")
+                        }.orEmpty()
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem()
+                                .padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${uiState.selectedMonth.monthValue}月${day}日",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (daySummary != null && daySummary.totalSpendFen > 0L) {
+                                    Text(
+                                        text = if (daySummary.nonCanteenSpendFen > 0L) {
+                                            "共 ${MoneyFormatter.fenToCurrency(daySummary.totalSpendFen)}（食堂 ${MoneyFormatter.fenToCurrency(daySummary.canteenSpendFen)}）"
+                                        } else {
+                                            "当日支出 ${MoneyFormatter.fenToCurrency(daySummary.totalSpendFen)}"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            if (mealBreakdownText.isNotEmpty()) {
+                                Text(
+                                    text = mealBreakdownText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                     items(itemsInDay, key = { it.orderId }) { tx ->
-                        TransactionRowCard(item = tx, onClick = { selectedItem = tx })
+                        TransactionRowCard(
+                            item = tx,
+                            modifier = Modifier.animateItem(),
+                            onClick = { selectedItem = tx }
+                        )
                     }
                 }
             }
@@ -216,6 +317,7 @@ fun TransactionsScreen(
 @Composable
 private fun TransactionRowCard(
     item: TransactionItem,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val amountPrefix = if (item.isSubsidy || item.isRecharge || item.isRefund) "+" else "-"
@@ -257,7 +359,7 @@ private fun TransactionRowCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
     ) {
@@ -276,7 +378,11 @@ private fun TransactionRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${item.timeHm} · ${item.mealPeriod.label} · ${item.turnoverType}",
+                    text = if (item.isExpense && item.isCanteen) {
+                        "${item.timeHm} · ${item.mealPeriod.label} · ${item.turnoverType}"
+                    } else {
+                        "${item.timeHm} · ${item.turnoverType}"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

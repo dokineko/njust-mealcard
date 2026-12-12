@@ -11,8 +11,10 @@ import com.njust.warmcard.core.database.entity.MerchantRuleEntity
 object MerchantClassifier {
 
     private val NON_CANTEEN_KEYWORDS = listOf(
-        "超市", "便利", "浴", "水控", "电控", "电费", "网费",
-        "打印", "洗衣", "校车", "医院", "理发", "书店", "教材", "快递", "饮水"
+        "电子账户", "购电", "用电", "水电", "电控", "电费", "电表", "充电",
+        "水控", "热水", "饮水", "空调", "宿舍", "公寓", "浴",
+        "超市", "便利", "网费", "校园网", "打印", "洗衣", "校车",
+        "医院", "理发", "书店", "教材", "快递", "转账", "代扣"
     )
 
     private val PAY_SUFFIX_REGEX = Regex(
@@ -25,8 +27,8 @@ object MerchantClassifier {
     }
 
     fun isCanteenByDefault(resume: String): Boolean {
-        val normalized = resume.trim()
-        return NON_CANTEEN_KEYWORDS.none { keyword -> normalized.contains(keyword) }
+        val cleaned = cleanMerchantName(resume)
+        return NON_CANTEEN_KEYWORDS.none { keyword -> cleaned.contains(keyword) }
     }
 
     fun classify(resume: String, rule: MerchantRuleEntity?): Pair<Boolean, Boolean> {
