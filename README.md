@@ -60,16 +60,6 @@
 
 ---
 
-## 技术栈
-
-- **语言与 UI**：Kotlin 2.0 + Jetpack Compose + Material 3 + 原生交互动效
-- **架构**：单 Activity + MVVM + Repository / UseCase 分层
-- **网络与认证**：OkHttp 4 + Retrofit 2 + Kotlinx Serialization + Jsoup（AES-128-CBC CAS 登录与 `https://ecard` 自动降级）
-- **本地存储**：Room（KSP）+ DataStore Preferences + Android Keystore（AES-GCM）
-- **金额与时间规范**：全链路金额按「分（`Long`）」精确计算避免浮点误差，时间统一按北京时间 `jndatetimeStr` 解析
-
----
-
 ## 本地构建指南
 
 ### 环境要求
