@@ -7,6 +7,7 @@
 **南京理工大学（NJUST）校园卡账单与「瑞华暖心饭卡」完成度查询 Android 应用**
 
 ![Version](https://img.shields.io/badge/version-v1.0.0-6A3D9A)
+![License](https://img.shields.io/badge/license-MIT-blue)
 ![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84)
 ![Tech](https://img.shields.io/badge/Kotlin-Jetpack%20Compose%20%2B%20M3-7F52FF)
 ![Privacy](https://img.shields.io/badge/%E6%9E%B6%E6%9E%84-%E7%BA%AF%E6%9C%AC%E5%9C%B0%E9%9B%B6%E5%90%8E%E7%AB%AF-0F766E)
@@ -91,3 +92,9 @@
 ## 免责声明
 
 本应用为个人开源工具，非南京理工大学官方出品。应用内的「暖心饭卡完成度」仅作个人规律就餐与食堂消费标尺参考，实际「瑞华暖心饭卡」资助资格与发放以学校大数据模型及学院审核结果为准。
+
+---
+
+## 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源，欢迎学习、交流与二次开发。
